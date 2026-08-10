@@ -1,0 +1,165 @@
+package com.komorebi.boss_contribution_tracker.tracker;
+
+import com.komorebi.boss_contribution_tracker.data.BossFightRecord;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.HashMap;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.UUID;
+import net.minecraft.core.registries.BuiltInRegistries;
+import net.minecraft.resources.ResourceKey;
+import net.minecraft.resources.ResourceLocation;
+import net.minecraft.server.level.ServerLevel;
+import net.minecraft.world.entity.LivingEntity;
+import net.minecraft.world.entity.player.Player;
+import net.minecraft.world.level.Level;
+
+/**
+ * Mutable statistics for one active boss fight.
+ */
+public class BossDamageSession {
+
+    private final UUID bossId;
+    private final ResourceLocation bossType;
+    private final String bossName;
+    private final ResourceKey<Level> dimension;
+    private final long startTick;
+    private final Map<UUID, Double> playerDamage = new LinkedHashMap<>();
+    private final Map<UUID, Double> effectiveDamageTaken = new HashMap<>();
+    private final Map<UUID, Long> targetTicks = new HashMap<>();
+    private final Map<UUID, String> playerNames = new HashMap<>();
+
+    private double nonPlayerDamage;
+    private int lostTicks;
+    private boolean ended;
+
+    public BossDamageSession(LivingEntity boss, ServerLevel level, long startTick) {
+        bossId = boss.getUUID();
+        ResourceLocation key = BuiltInRegistries.ENTITY_TYPE.getKey(boss.getType());
+        bossType = key != null ? key : ResourceLocation.withDefaultNamespace("unknown");
+        bossName = boss.getDisplayName().getString();
+        dimension = level.dimension();
+        this.startTick = startTick;
+    }
+
+    public UUID getBossId() {
+        return bossId;
+    }
+
+    public ResourceLocation getBossType() {
+        return bossType;
+    }
+
+    public String getBossName() {
+        return bossName;
+    }
+
+    public ResourceKey<Level> getDimension() {
+        return dimension;
+    }
+
+    public long getStartTick() {
+        return startTick;
+    }
+
+    public double getNonPlayerDamage() {
+        return nonPlayerDamage;
+    }
+
+    public boolean isEnded() {
+        return ended;
+    }
+
+    public void setEnded(boolean ended) {
+        this.ended = ended;
+    }
+
+    public void recordPlayerDamage(Player player, float amount) {
+        UUID playerId = player.getUUID();
+        playerDamage.merge(playerId, (double) amount, Double::sum);
+        rememberPlayer(player);
+    }
+
+    public void recordEffectiveDamageTaken(Player player, float amount) {
+        UUID playerId = player.getUUID();
+        effectiveDamageTaken.merge(playerId, (double) amount, Double::sum);
+        rememberPlayer(player);
+    }
+
+    public void recordTargetTick(Player player) {
+        UUID playerId = player.getUUID();
+        targetTicks.merge(playerId, 1L, Long::sum);
+        rememberPlayer(player);
+    }
+
+    public void recordNonPlayerDamage(float amount) {
+        nonPlayerDamage += amount;
+    }
+
+    public void markEngaged() {
+        lostTicks = 0;
+    }
+
+    public int incrementLostTicks() {
+        return ++lostTicks;
+    }
+
+    public Map<UUID, Double> getPlayerDamageSnapshot() {
+        return Collections.unmodifiableMap(new LinkedHashMap<>(playerDamage));
+    }
+
+    public boolean hasPlayer(String name) {
+        for (String playerName : playerNames.values()) {
+            if (playerName != null && playerName.equalsIgnoreCase(name)) {
+                return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean hasPlayer(UUID playerId) {
+        return playerNames.containsKey(playerId);
+    }
+
+    public List<BossFightRecord.PlayerDamageEntry> getLiveEntries() {
+        List<UUID> sorted = new ArrayList<>(playerNames.keySet());
+        sorted.sort(Comparator
+            .comparingDouble((UUID playerId) -> playerDamage.getOrDefault(playerId, 0.0))
+            .reversed()
+            .thenComparing(
+                playerId -> playerNames.getOrDefault(playerId, playerId.toString()),
+                String.CASE_INSENSITIVE_ORDER));
+
+        List<BossFightRecord.PlayerDamageEntry> entries = new ArrayList<>();
+        for (UUID playerId : sorted) {
+            BossFightRecord.PlayerDamageEntry player = new BossFightRecord.PlayerDamageEntry();
+            player.uuid = playerId;
+            player.name = playerNames.getOrDefault(playerId, playerId.toString());
+            player.damage = playerDamage.getOrDefault(playerId, 0.0);
+            player.effectiveDamageTaken = effectiveDamageTaken.getOrDefault(playerId, 0.0);
+            player.targetTicks = targetTicks.getOrDefault(playerId, 0L);
+            entries.add(player);
+        }
+        return entries;
+    }
+
+    private void rememberPlayer(Player player) {
+        playerNames.put(player.getUUID(), player.getGameProfile().getName());
+    }
+
+    public BossFightRecord toRecord(String endReason, long endTick) {
+        BossFightRecord record = new BossFightRecord();
+        record.bossType = bossType.toString();
+        record.bossName = bossName;
+        record.dimension = dimension.location().toString();
+        record.startTick = startTick;
+        record.endTick = endTick;
+        record.endReason = endReason;
+        record.nonPlayerDamage = nonPlayerDamage;
+        record.players = getLiveEntries();
+        return record;
+    }
+}
