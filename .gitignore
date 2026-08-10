@@ -1,0 +1,62 @@
+# Operating system files
+.DS_Store
+Thumbs.db
+Desktop.ini
+
+# Gradle caches and build output
+/.gradle/
+/build/
+
+# Gradle Wrapper is required for reproducible builds
+!/gradle/wrapper/gradle-wrapper.jar
+!/gradle/wrapper/gradle-wrapper.properties
+
+# Java and IDE build output
+/bin/
+/out/
+/classes/
+/generated/
+*.class
+
+# IDE metadata
+/.idea/
+/.idea_modules/
+/.vscode/
+/.eclipse/
+*.iml
+.project
+.classpath
+/.settings/
+
+# Minecraft development runtime
+/run/
+/runs/
+/logs/
+/crash-reports/
+/config/
+/defaultconfigs/
+/downloads/
+/mods/
+/resourcepacks/
+/saves/
+/world/
+/eula.txt
+/server.properties
+/server-icon.png
+/options.txt
+/command_history.txt
+/usercache.json
+/usernamecache.json
+/ops.json
+/whitelist.json
+/banned-ips.json
+/banned-players.json
+
+# ModDevGradle and local tooling metadata
+/.build-target-props.json
+
+# JVM diagnostics and temporary logs
+hs_err_pid*
+replay_pid*
+*.hprof
+*.log
